@@ -142,6 +142,36 @@
   .shutter.video::after{background:var(--rec)}
   .shutter.recording::after{inset:21px;border-radius:7px}
   .flip{justify-self:end;width:48px;height:48px}
+  #app.qr .shutter{visibility:hidden}
+
+  /* Modo QR */
+  .qr-guide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2}
+  .qr-guide .box{
+    width:min(66vw,46vh);aspect-ratio:1;border:3px solid rgba(255,255,255,.92);border-radius:22px;
+    box-shadow:0 0 0 100vmax rgba(0,0,0,.28);transition:border-color .15s,transform .15s;margin-top:-6vh;
+  }
+  .qr-guide.hit .box{border-color:var(--accent);transform:scale(1.03)}
+  .qr-guide p{
+    position:absolute;left:0;right:0;top:calc(50% - 6vh + min(33vw,23vh) + 14px);margin:0;text-align:center;
+    font-size:15px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.8);
+  }
+  .qr-panel{
+    position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 150px);z-index:30;
+    max-width:520px;margin:0 auto;background:#1c1c1e;border-radius:18px;padding:16px;
+    box-shadow:0 10px 40px rgba(0,0,0,.55);-webkit-user-select:text;user-select:text;
+  }
+  .viewer:not([hidden]) ~ .qr-panel{bottom:calc(env(safe-area-inset-bottom) + 24px)}
+  .qr-kind{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+  .qr-text{
+    font-size:16px;line-height:1.4;word-break:break-word;overflow-wrap:anywhere;max-height:30vh;overflow:auto;
+    -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;
+  }
+  .qr-text b{color:#fff}
+  .qr-text .dim{color:var(--muted)}
+  .qr-note{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.4}
+  .qr-note.warn{color:#ffb340}
+  .qr-actions{display:flex;gap:8px;margin-top:14px}
+  .qr-actions .btn{flex:1;min-height:46px;padding:10px 8px}
 
   .toast{
     position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);
@@ -159,6 +189,7 @@
   }
   .viewer header > :first-child{justify-self:start}
   .viewer header > :last-child{justify-self:end}
+  .viewer header .right{display:flex;gap:10px}
   .viewer .count{text-align:center;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
   .viewer .status{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:2px}
   .viewer .status.saved{color:var(--ok)}
@@ -216,6 +247,7 @@
   <div class="stage" id="stage">
     <video id="video" playsinline muted autoplay></video>
     <div class="flash" id="flash"></div>
+    <div class="qr-guide" id="qrGuide" hidden><div class="box"></div><p>Apunta a un código QR</p></div>
     <div class="msg" id="msg" hidden>
       <strong id="msgTitle"></strong>
       <p id="msgText"></p>
@@ -247,6 +279,7 @@
     <div class="modes" id="modes">
       <button data-mode="video">VÍDEO</button>
       <button data-mode="photo">FOTO</button>
+      <button data-mode="qr">QR</button>
     </div>
     <div class="row">
       <button class="thumb" id="thumb" disabled aria-label="Ver fotos y vídeos">
@@ -267,9 +300,14 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
     <div class="count"><span id="vCount">1 / 1</span><span class="status" id="vStatus"></span></div>
-    <button class="icon-btn" id="deleteBtn" aria-label="Borrar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
-    </button>
+    <div class="right">
+      <button class="icon-btn" id="qrPhotoBtn" aria-label="Leer QR de esta foto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
+      </button>
+      <button class="icon-btn" id="deleteBtn" aria-label="Borrar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+      </button>
+    </div>
   </header>
   <div class="pic" id="pic">
     <img id="vImg" alt="Foto">
@@ -368,7 +406,778 @@
   </div>
 </div>
 
+<!-- Resultado de un código QR -->
+<div class="qr-panel" id="qrPanel" hidden role="dialog" aria-label="Código QR">
+  <div class="qr-kind" id="qrKind"></div>
+  <div class="qr-text" id="qrText"></div>
+  <div class="qr-note" id="qrNote" hidden></div>
+  <div class="qr-actions">
+    <button class="btn primary" id="qrOpen">Abrir</button>
+    <button class="btn" id="qrCopy">Copiar</button>
+    <button class="btn" id="qrClose">Seguir</button>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* QR-INICIO */
+/* Lector de códigos QR escrito para esta página (sin librerías externas).
+   QR.decode({ data, width, height }) -> { text, version, ecLevel } | null
+   "data" puede ser RGBA (Uint8ClampedArray de un canvas) o ya en escala de grises (1 byte por píxel). */
+const QR = (() => {
+  'use strict';
+
+  /* ---------- Escala de grises y binarizado adaptativo ---------- */
+  function toGray(data, w, h) {
+    if (data.length === w * h) return data;
+    const g = new Uint8Array(w * h);
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) {
+      g[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+    }
+    return g;
+  }
+
+  // Umbral local por bloques de 8x8 (promediando 5x5 bloques): aguanta sombras y brillos.
+  function binarize(gray, w, h) {
+    const B = 8;
+    const bw = Math.ceil(w / B), bh = Math.ceil(h / B);
+    const black = new Float32Array(bw * bh);
+    for (let by = 0; by < bh; by++) {
+      for (let bx = 0; bx < bw; bx++) {
+        let sum = 0, min = 255, max = 0;
+        for (let yy = 0; yy < B; yy++) {
+          const y = Math.min(by * B + yy, h - 1);
+          const row = y * w;
+          for (let xx = 0; xx < B; xx++) {
+            const v = gray[row + Math.min(bx * B + xx, w - 1)];
+            sum += v; if (v < min) min = v; if (v > max) max = v;
+          }
+        }
+        let avg = sum / (B * B);
+        if (max - min <= 24) {
+          // Zona lisa: probablemente fondo claro, salvo que los vecinos digan lo contrario.
+          avg = min / 2;
+          if (by > 0 && bx > 0) {
+            const nb = (black[(by - 1) * bw + bx] + 2 * black[by * bw + bx - 1] + black[(by - 1) * bw + bx - 1]) / 4;
+            if (min < nb) avg = nb;
+          }
+        }
+        black[by * bw + bx] = avg;
+      }
+    }
+    const bits = new Uint8Array(w * h);
+    for (let by = 0; by < bh; by++) {
+      const cy = Math.max(2, Math.min(bh - 3, by));
+      for (let bx = 0; bx < bw; bx++) {
+        const cx = Math.max(2, Math.min(bw - 3, bx));
+        let s = 0, n = 0;
+        for (let dy = -2; dy <= 2; dy++) {
+          const yy = cy + dy;
+          if (yy < 0 || yy >= bh) continue;
+          for (let dx = -2; dx <= 2; dx++) {
+            const xx = cx + dx;
+            if (xx < 0 || xx >= bw) continue;
+            s += black[yy * bw + xx]; n++;
+          }
+        }
+        const t = s / n;
+        const y1 = Math.min(by * B + B, h), x1 = Math.min(bx * B + B, w);
+        for (let y = by * B; y < y1; y++) {
+          const row = y * w;
+          for (let x = bx * B; x < x1; x++) bits[row + x] = gray[row + x] <= t ? 1 : 0;
+        }
+      }
+    }
+    return bits;
+  }
+
+  // Segundo método: media local en una ventana amplia (imagen integral). Va mejor con sombras fuertes.
+  function binarizeMean(gray, w, h) {
+    const W = w + 1;
+    const integ = new Float64Array(W * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let rowSum = 0;
+      for (let x = 0; x < w; x++) {
+        rowSum += gray[y * w + x];
+        integ[(y + 1) * W + x + 1] = integ[y * W + x + 1] + rowSum;
+      }
+    }
+    const r = Math.max(7, Math.round(Math.min(w, h) / 16));
+    const bits = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+        const s = integ[y1 * W + x1] - integ[y0 * W + x1] - integ[y1 * W + x0] + integ[y0 * W + x0];
+        const mean = s / ((y1 - y0) * (x1 - x0));
+        bits[y * w + x] = gray[y * w + x] < mean * 0.88 ? 1 : 0;
+      }
+    }
+    return bits;
+  }
+
+  /* ---------- Patrones de búsqueda (los tres cuadrados de las esquinas) ---------- */
+  function finderRatioOK(c) {
+    const total = c[0] + c[1] + c[2] + c[3] + c[4];
+    if (total < 7 || !c[0] || !c[1] || !c[2] || !c[3] || !c[4]) return false;
+    const m = total / 7, v = m / 1.6;
+    return Math.abs(m - c[0]) < v && Math.abs(m - c[1]) < v && Math.abs(3 * m - c[2]) < 3 * v &&
+      Math.abs(m - c[3]) < v && Math.abs(m - c[4]) < v;
+  }
+  const centerFromEnd = (c, end) => end - c[4] - c[3] - c[2] / 2;
+
+  function findFinders(img) {
+    const { bits, w, h } = img;
+    const dark = (x, y) => bits[y * w + x] === 1;
+    const found = [];
+
+    function crossCheck(cx, cy, maxCount, origTotal, vertical) {
+      const c = [0, 0, 0, 0, 0];
+      const lim = vertical ? h : w;
+      const at = p => vertical ? dark(cx, p) : dark(p, cy);
+      const start = vertical ? cy : cx;
+      let p = start;
+      while (p >= 0 && at(p)) { c[2]++; p--; }
+      if (p < 0) return NaN;
+      while (p >= 0 && !at(p) && c[1] <= maxCount) { c[1]++; p--; }
+      if (p < 0 || c[1] > maxCount) return NaN;
+      while (p >= 0 && at(p) && c[0] <= maxCount) { c[0]++; p--; }
+      if (c[0] > maxCount) return NaN;
+      p = start + 1;
+      while (p < lim && at(p)) { c[2]++; p++; }
+      if (p === lim) return NaN;
+      while (p < lim && !at(p) && c[3] <= maxCount) { c[3]++; p++; }
+      if (p === lim || c[3] > maxCount) return NaN;
+      while (p < lim && at(p) && c[4] <= maxCount) { c[4]++; p++; }
+      if (c[4] > maxCount) return NaN;
+      const total = c[0] + c[1] + c[2] + c[3] + c[4];
+      if (5 * Math.abs(total - origTotal) >= 2 * origTotal) return NaN;
+      return finderRatioOK(c) ? centerFromEnd(c, p) : NaN;
+    }
+
+    function handle(c, y, xEnd) {
+      const total = c[0] + c[1] + c[2] + c[3] + c[4];
+      let cx = centerFromEnd(c, xEnd);
+      const cy = crossCheck(Math.floor(cx), y, c[2] * 2, total, true);
+      if (isNaN(cy)) return false;
+      cx = crossCheck(Math.floor(cx), Math.floor(cy), c[2] * 2, total, false);
+      if (isNaN(cx)) return false;
+      const ms = total / 7;
+      for (const f of found) {
+        if (Math.abs(cy - f.y) <= ms && Math.abs(cx - f.x) <= ms) {
+          const d = Math.abs(ms - f.ms);
+          if (d <= 1 || d <= f.ms) {
+            const n = f.count + 1;
+            f.x = (f.x * f.count + cx) / n;
+            f.y = (f.y * f.count + cy) / n;
+            f.ms = (f.ms * f.count + ms) / n;
+            f.count = n;
+            return true;
+          }
+        }
+      }
+      found.push({ x: cx, y: cy, ms, count: 1 });
+      return true;
+    }
+
+    for (let y = 0; y < h; y++) {
+      const c = [0, 0, 0, 0, 0];
+      let state = 0;
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        if (bits[row + x]) {
+          if (state & 1) state++;
+          c[state]++;
+        } else if (!(state & 1)) {
+          if (state === 4) {
+            if (finderRatioOK(c) && handle(c, y, x)) {
+              state = 0; c[0] = c[1] = c[2] = c[3] = c[4] = 0;
+            } else {
+              c[0] = c[2]; c[1] = c[3]; c[2] = c[4]; c[3] = 1; c[4] = 0; state = 3;
+            }
+          } else {
+            state++; c[state]++;
+          }
+        } else {
+          c[state]++;
+        }
+      }
+      if (state === 4 && finderRatioOK(c)) handle(c, y, w);
+    }
+    return found;
+  }
+
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  // Ordena tres patrones como [abajo-izquierda, arriba-izquierda, arriba-derecha].
+  function orderPatterns(p0, p1, p2) {
+    const d01 = dist(p0, p1), d12 = dist(p1, p2), d02 = dist(p0, p2);
+    let A, B, C;
+    if (d12 >= d01 && d12 >= d02) { B = p0; A = p1; C = p2; }
+    else if (d02 >= d12 && d02 >= d01) { B = p1; A = p0; C = p2; }
+    else { B = p2; A = p0; C = p1; }
+    if ((C.x - B.x) * (A.y - B.y) - (C.y - B.y) * (A.x - B.x) < 0) { const t = A; A = C; C = t; }
+    return { bl: A, tl: B, tr: C };
+  }
+
+  // Elige las ternas que más parecen las tres esquinas de un mismo QR.
+  function candidateTriplets(found) {
+    const pts = found.slice().sort((a, b) => b.count - a.count).slice(0, 12);
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        for (let k = j + 1; k < pts.length; k++) {
+          const o = orderPatterns(pts[i], pts[j], pts[k]);
+          const mss = [o.bl.ms, o.tl.ms, o.tr.ms];
+          const msRatio = Math.max(...mss) / Math.min(...mss);
+          if (msRatio > 2) continue;
+          const a = dist(o.tl, o.tr), b = dist(o.tl, o.bl);
+          if (a < 6 * o.tl.ms || b < 6 * o.tl.ms) continue;
+          const legRatio = Math.max(a, b) / Math.min(a, b);
+          if (legRatio > 1.8) continue;
+          const cos = ((o.tr.x - o.tl.x) * (o.bl.x - o.tl.x) + (o.tr.y - o.tl.y) * (o.bl.y - o.tl.y)) / (a * b);
+          if (Math.abs(cos) > 0.5) continue;
+          const score = (legRatio - 1) * 2 + Math.abs(cos) * 2 + (msRatio - 1) - Math.min(o.tl.count + o.tr.count + o.bl.count, 30) * 0.02;
+          out.push({ o, score });
+        }
+      }
+    }
+    out.sort((x, y) => x.score - y.score);
+    return out.slice(0, 4).map(x => x.o);
+  }
+
+  /* ---------- Homografía (perspectiva) ---------- */
+  // Devuelve una función que lleva coordenadas de módulo (u,v) a píxeles (x,y).
+  function homography(src, dst) {
+    const A = [], bvec = [];
+    for (let i = 0; i < 4; i++) {
+      const [u, v] = src[i], [x, y] = dst[i];
+      A.push([u, v, 1, 0, 0, 0, -u * x, -v * x]); bvec.push(x);
+      A.push([0, 0, 0, u, v, 1, -u * y, -v * y]); bvec.push(y);
+    }
+    const n = 8;
+    for (let c = 0; c < n; c++) {
+      let piv = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+      if (Math.abs(A[piv][c]) < 1e-12) return null;
+      [A[c], A[piv]] = [A[piv], A[c]]; [bvec[c], bvec[piv]] = [bvec[piv], bvec[c]];
+      for (let r = 0; r < n; r++) {
+        if (r === c) continue;
+        const f = A[r][c] / A[c][c];
+        if (!f) continue;
+        for (let k = c; k < n; k++) A[r][k] -= f * A[c][k];
+        bvec[r] -= f * bvec[c];
+      }
+    }
+    const hm = bvec.map((v, i) => v / A[i][i]);
+    return (u, v) => {
+      const d = hm[6] * u + hm[7] * v + 1;
+      return [(hm[0] * u + hm[1] * v + hm[2]) / d, (hm[3] * u + hm[4] * v + hm[5]) / d];
+    };
+  }
+
+  /* ---------- Tablas del estándar ---------- */
+  const EC_PER_BLOCK = [ // L, M, Q, H; índice = versión
+    [0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
+    [0, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [0, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+  ];
+  const NUM_BLOCKS = [
+    [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+    [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
+    [0, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+    [0, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
+  ];
+  const EC_NAMES = ['L', 'M', 'Q', 'H'];
+  const FORMAT_EC_TO_INDEX = [1, 0, 3, 2]; // bits de formato 00=M, 01=L, 10=H, 11=Q
+
+  function alignmentCenters(ver) {
+    if (ver === 1) return [];
+    const num = Math.floor(ver / 7) + 2;
+    const size = ver * 4 + 17;
+    const step = Math.floor((ver * 8 + num * 3 + 5) / (num * 4 - 4)) * 2;
+    const res = [6];
+    for (let pos = size - 7; res.length < num; pos -= step) res.splice(1, 0, pos);
+    return res;
+  }
+  function rawDataModules(ver) {
+    let r = (16 * ver + 128) * ver + 64;
+    if (ver >= 2) {
+      const num = Math.floor(ver / 7) + 2;
+      r -= (25 * num - 10) * num - 55;
+      if (ver >= 7) r -= 36;
+    }
+    return r;
+  }
+  function bchCode(data, poly, polyDeg) {
+    let v = data << polyDeg;
+    const deg = x => 31 - Math.clz32(x);
+    while (v && deg(v) >= polyDeg) v ^= poly << (deg(v) - polyDeg);
+    return (data << polyDeg) | v;
+  }
+  const FORMAT_CODES = Array.from({ length: 32 }, (_, d) => bchCode(d, 0x537, 10) ^ 0x5412);
+  const VERSION_CODES = Array.from({ length: 41 }, (_, v) => v >= 7 ? bchCode(v, 0x1F25, 12) : -1);
+  const popcount = x => { let n = 0; while (x) { x &= x - 1; n++; } return n; };
+
+  /* ---------- Reed-Solomon en GF(256) ---------- */
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  (() => {
+    let x = 1;
+    for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11D; }
+    for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  })();
+  const gmul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+  const gdiv = (a, b) => a ? EXP[(LOG[a] + 255 - LOG[b]) % 255] : 0;
+  const polyEval = (p, x) => { // p[i] = coeficiente de x^i
+    let r = 0;
+    for (let i = p.length - 1; i >= 0; i--) r = gmul(r, x) ^ p[i];
+    return r;
+  };
+
+  // Corrige "block" (datos + corrección) en su sitio. Devuelve false si no se puede.
+  function rsCorrect(block, ecLen) {
+    const n = block.length;
+    const S = new Array(ecLen);
+    let anyErr = false;
+    for (let j = 0; j < ecLen; j++) {
+      let s = 0;
+      const a = EXP[j];
+      for (let i = 0; i < n; i++) s = gmul(s, a) ^ block[i];
+      S[j] = s;
+      if (s) anyErr = true;
+    }
+    if (!anyErr) return true;
+    // Berlekamp-Massey
+    let C = [1], Bp = [1], L = 0, m = 1, b = 1;
+    for (let r = 0; r < ecLen; r++) {
+      let d = S[r];
+      for (let i = 1; i <= L; i++) d ^= gmul(C[i] || 0, S[r - i]);
+      if (d === 0) { m++; continue; }
+      const coef = gdiv(d, b);
+      const T = C.slice();
+      const need = Bp.length + m;
+      while (C.length < need) C.push(0);
+      for (let i = 0; i < Bp.length; i++) C[i + m] ^= gmul(coef, Bp[i]);
+      if (2 * L <= r) { L = r + 1 - L; Bp = T; b = d; m = 1; }
+      else m++;
+    }
+    while (C.length > 1 && C[C.length - 1] === 0) C.pop();
+    if (C.length - 1 !== L || 2 * L > ecLen) return false;
+    // Chien: posiciones de los errores
+    const errPos = [];
+    for (let p = 0; p < n; p++) {
+      const e = n - 1 - p;
+      const xinv = EXP[(255 - e % 255) % 255];
+      if (polyEval(C, xinv) === 0) errPos.push(p);
+    }
+    if (errPos.length !== L) return false;
+    // Forney
+    const Om = new Array(ecLen).fill(0);
+    for (let k = 0; k < ecLen; k++) {
+      let s = 0;
+      for (let i = 0; i <= k && i < C.length; i++) s ^= gmul(S[k - i], C[i]);
+      Om[k] = s;
+    }
+    const dC = [];
+    for (let i = 1; i < C.length; i++) dC[i - 1] = (i & 1) ? C[i] : 0;
+    for (const p of errPos) {
+      const e = n - 1 - p;
+      const X = EXP[e % 255];
+      const xinv = EXP[(255 - e % 255) % 255];
+      const den = polyEval(dC, xinv);
+      if (!den) return false;
+      block[p] ^= gmul(X, gdiv(polyEval(Om, xinv), den));
+    }
+    // Comprobación final
+    for (let j = 0; j < ecLen; j++) {
+      let s = 0;
+      const a = EXP[j];
+      for (let i = 0; i < n; i++) s = gmul(s, a) ^ block[i];
+      if (s) return false;
+    }
+    return true;
+  }
+
+  /* ---------- Lectura de la matriz de módulos ---------- */
+  function readFormat(get, dim, maxDist = 3) {
+    let f1 = 0, f2 = 0;
+    const b1 = (x, y) => { f1 = (f1 << 1) | get(x, y); };
+    const b2 = (x, y) => { f2 = (f2 << 1) | get(x, y); };
+    for (let i = 0; i <= 5; i++) b1(i, 8);
+    b1(7, 8); b1(8, 8); b1(8, 7);
+    for (let j = 5; j >= 0; j--) b1(8, j);
+    for (let j = dim - 1; j >= dim - 7; j--) b2(8, j);
+    for (let i = dim - 8; i < dim; i++) b2(i, 8);
+    let best = -1, bestD = 99;
+    for (let d = 0; d < 32; d++) {
+      const dd = Math.min(popcount(f1 ^ FORMAT_CODES[d]), popcount(f2 ^ FORMAT_CODES[d]));
+      if (dd < bestD) { bestD = dd; best = d; }
+    }
+    if (bestD > maxDist) return null;
+    return { ecIndex: FORMAT_EC_TO_INDEX[best >> 3], mask: best & 7 };
+  }
+
+  function readVersion(get, dim) {
+    let v1 = 0, v2 = 0;
+    for (let j = 5; j >= 0; j--) for (let i = dim - 9; i >= dim - 11; i--) v1 = (v1 << 1) | get(i, j);
+    for (let i = 5; i >= 0; i--) for (let j = dim - 9; j >= dim - 11; j--) v2 = (v2 << 1) | get(i, j);
+    let best = -1, bestD = 99;
+    for (let v = 7; v <= 40; v++) {
+      const dd = Math.min(popcount(v1 ^ VERSION_CODES[v]), popcount(v2 ^ VERSION_CODES[v]));
+      if (dd < bestD) { bestD = dd; best = v; }
+    }
+    return bestD <= 3 ? best : -1;
+  }
+
+  function functionMask(ver) {
+    const dim = ver * 4 + 17;
+    const m = new Uint8Array(dim * dim);
+    const region = (l, t, w, h) => {
+      for (let y = t; y < t + h; y++) for (let x = l; x < l + w; x++) m[y * dim + x] = 1;
+    };
+    region(0, 0, 9, 9);
+    region(dim - 8, 0, 8, 9);
+    region(0, dim - 8, 9, 8);
+    const al = alignmentCenters(ver), last = al.length - 1;
+    for (let i = 0; i <= last; i++) {
+      for (let j = 0; j <= last; j++) {
+        if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) continue;
+        region(al[i] - 2, al[j] - 2, 5, 5);
+      }
+    }
+    region(6, 9, 1, dim - 17);
+    region(9, 6, dim - 17, 1);
+    if (ver >= 7) { region(dim - 11, 0, 3, 6); region(0, dim - 11, 6, 3); }
+    return m;
+  }
+
+  const MASKS = [
+    (i, j) => (i + j) % 2 === 0,
+    (i) => i % 2 === 0,
+    (i, j) => j % 3 === 0,
+    (i, j) => (i + j) % 3 === 0,
+    (i, j) => (Math.floor(i / 2) + Math.floor(j / 3)) % 2 === 0,
+    (i, j) => (i * j) % 2 + (i * j) % 3 === 0,
+    (i, j) => ((i * j) % 2 + (i * j) % 3) % 2 === 0,
+    (i, j) => ((i + j) % 2 + (i * j) % 3) % 2 === 0,
+  ];
+
+  // matrix: Uint8Array dim*dim (1 = oscuro). Devuelve el resultado o null.
+  function decodeMatrix(matrix, dim) {
+    const get = (x, y) => matrix[y * dim + x];
+    const fmt = readFormat(get, dim);
+    if (!fmt) return null;
+    let ver = (dim - 17) / 4;
+    if (ver >= 7) {
+      const vv = readVersion(get, dim);
+      if (vv > 0 && vv !== ver) return { retryDim: vv * 4 + 17 };
+    }
+    if (ver < 1 || ver > 40 || ver !== Math.floor(ver)) return null;
+    const fm = functionMask(ver);
+    const mask = MASKS[fmt.mask];
+    const total = Math.floor(rawDataModules(ver) / 8);
+    const cw = new Uint8Array(total);
+    let idx = 0, cur = 0, nb = 0, up = true;
+    for (let j = dim - 1; j > 0; j -= 2) {
+      if (j === 6) j--;
+      for (let c = 0; c < dim; c++) {
+        const i = up ? dim - 1 - c : c;
+        for (let k = 0; k < 2; k++) {
+          const x = j - k;
+          if (fm[i * dim + x]) continue;
+          let bit = get(x, i);
+          if (mask(i, x)) bit ^= 1;
+          cur = (cur << 1) | bit;
+          if (++nb === 8) { if (idx < total) cw[idx++] = cur; cur = 0; nb = 0; }
+        }
+      }
+      up = !up;
+    }
+    if (idx !== total) return null;
+
+    const ecl = fmt.ecIndex;
+    const nBlocks = NUM_BLOCKS[ecl][ver], ecLen = EC_PER_BLOCK[ecl][ver];
+    const numShort = nBlocks - total % nBlocks;
+    const shortLen = Math.floor(total / nBlocks);
+    const shortData = shortLen - ecLen;
+    if (shortData <= 0) return null;
+    const blocks = [];
+    for (let b = 0; b < nBlocks; b++) blocks.push(new Uint8Array(shortLen + (b >= numShort ? 1 : 0)));
+    let p = 0;
+    for (let i = 0; i < shortData; i++) for (let b = 0; b < nBlocks; b++) blocks[b][i] = cw[p++];
+    for (let b = numShort; b < nBlocks; b++) blocks[b][shortData] = cw[p++];
+    for (let i = 0; i < ecLen; i++) {
+      for (let b = 0; b < nBlocks; b++) blocks[b][blocks[b].length - ecLen + i] = cw[p++];
+    }
+    const data = [];
+    for (const blk of blocks) {
+      if (!rsCorrect(blk, ecLen)) return null;
+      for (let i = 0; i < blk.length - ecLen; i++) data.push(blk[i]);
+    }
+    const text = decodeData(data, ver);
+    if (text === null) return null;
+    return { text, version: ver, ecLevel: EC_NAMES[ecl] };
+  }
+
+  /* ---------- Contenido: números, letras, bytes, kanji, ECI ---------- */
+  const ALNUM = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+  function bytesToText(bytes, charset) {
+    const u8 = new Uint8Array(bytes);
+    const tryDec = (enc, fatal) => { try { return new TextDecoder(enc, { fatal }).decode(u8); } catch (e) { return null; } };
+    if (charset) { const t = tryDec(charset, false); if (t !== null) return t; }
+    const utf = tryDec('utf-8', true);
+    if (utf !== null) return utf;
+    const sj = tryDec('shift_jis', true);
+    if (sj !== null && /[぀-ヿ一-鿿]/.test(sj)) return sj;
+    return tryDec('iso-8859-1', false) || String.fromCharCode(...u8);
+  }
+
+  function decodeData(data, ver) {
+    let pos = 0;
+    const totalBits = data.length * 8;
+    const read = n => {
+      let v = 0;
+      for (let i = 0; i < n; i++) {
+        if (pos >= totalBits) throw new Error('fin');
+        v = (v << 1) | ((data[pos >> 3] >> (7 - (pos & 7))) & 1);
+        pos++;
+      }
+      return v;
+    };
+    const vg = ver <= 9 ? 0 : ver <= 26 ? 1 : 2;
+    let out = '', charset = null;
+    try {
+      while (totalBits - pos >= 4) {
+        const mode = read(4);
+        if (mode === 0) break;
+        if (mode === 1) { // numérico
+          let n = read([10, 12, 14][vg]);
+          while (n >= 3) { const v = read(10); if (v > 999) return null; out += String(v).padStart(3, '0'); n -= 3; }
+          if (n === 2) { const v = read(7); if (v > 99) return null; out += String(v).padStart(2, '0'); }
+          else if (n === 1) { const v = read(4); if (v > 9) return null; out += v; }
+        } else if (mode === 2) { // alfanumérico
+          let n = read([9, 11, 13][vg]);
+          while (n >= 2) { const v = read(11); const a = Math.floor(v / 45), b = v % 45; if (a >= 45) return null; out += ALNUM[a] + ALNUM[b]; n -= 2; }
+          if (n === 1) { const v = read(6); if (v >= 45) return null; out += ALNUM[v]; }
+        } else if (mode === 4) { // bytes
+          const n = read([8, 16, 16][vg]);
+          const bytes = [];
+          for (let i = 0; i < n; i++) bytes.push(read(8));
+          out += bytesToText(bytes, charset);
+        } else if (mode === 8) { // kanji
+          const n = read([8, 10, 12][vg]);
+          const bytes = [];
+          for (let i = 0; i < n; i++) {
+            const v = read(13);
+            let a = (Math.floor(v / 0xC0) << 8) | (v % 0xC0);
+            a += a < 0x1F00 ? 0x8140 : 0xC140;
+            bytes.push(a >> 8, a & 0xFF);
+          }
+          out += bytesToText(bytes, 'shift_jis');
+        } else if (mode === 7) { // ECI
+          const b = read(8);
+          let eci;
+          if ((b & 0x80) === 0) eci = b;
+          else if ((b & 0xC0) === 0x80) eci = ((b & 0x3F) << 8) | read(8);
+          else if ((b & 0xE0) === 0xC0) eci = ((b & 0x1F) << 16) | read(16);
+          else return null;
+          charset = eci === 26 ? 'utf-8' : (eci === 20 ? 'shift_jis' : (eci === 1 || eci === 3) ? 'iso-8859-1' : null);
+        } else if (mode === 3) { // structured append: se ignora la cabecera
+          read(16);
+        } else if (mode === 5) { // FNC1 primera posición
+        } else if (mode === 9) { read(8); } // FNC1 segunda posición
+        else break;
+      }
+    } catch (e) {
+      if (!out) return null;
+    }
+    return out;
+  }
+
+  /* ---------- Muestreo de la cuadrícula ---------- */
+  function sampleGrid(img, map, dim) {
+    const { bits, w, h } = img;
+    const m = new Uint8Array(dim * dim);
+    for (let y = 0; y < dim; y++) {
+      for (let x = 0; x < dim; x++) {
+        const [px, py] = map(x + 0.5, y + 0.5);
+        const ix = Math.floor(px), iy = Math.floor(py);
+        if (ix < 0 || iy < 0 || ix >= w || iy >= h) { if (ix < -2 || iy < -2 || ix >= w + 2 || iy >= h + 2) return null; continue; }
+        m[y * dim + x] = bits[iy * w + ix];
+      }
+    }
+    return m;
+  }
+
+  // Busca el patrón de alineación (cuadradito pequeño cerca de la esquina de abajo a la derecha).
+  function findAlignment(img, est, ux, uy, ms) {
+    const { bits, w, h } = img;
+    const at = (x, y) => {
+      const ix = Math.round(x), iy = Math.round(y);
+      if (ix < 0 || iy < 0 || ix >= w || iy >= h) return -1;
+      return bits[iy * w + ix];
+    };
+    const R = Math.max(4, Math.round(ms * 4));
+    const step = Math.max(1, Math.floor(ms / 3));
+    let best = -1, sx = 0, sy = 0, cnt = 0;
+    for (let dy = -R; dy <= R; dy += step) {
+      for (let dx = -R; dx <= R; dx += step) {
+        const cx = est.x + dx, cy = est.y + dy;
+        let score = 0;
+        for (let j = -2; j <= 2; j++) {
+          for (let i = -2; i <= 2; i++) {
+            const ring = Math.max(Math.abs(i), Math.abs(j));
+            const want = ring === 1 ? 0 : 1;
+            const v = at(cx + i * ux.x + j * uy.x, cy + i * ux.y + j * uy.y);
+            if (v === want) score++;
+          }
+        }
+        if (score > best) { best = score; sx = cx; sy = cy; cnt = 1; }
+        else if (score === best) { sx += cx; sy += cy; cnt++; }
+      }
+    }
+    if (best < 22) return null;
+    return { x: sx / cnt, y: sy / cnt };
+  }
+
+  // Recorre la línea desde el centro de un patrón hacia "to" y mide negro-blanco-negro (3,5 módulos).
+  function runLength(img, from, to, maxLen) {
+    const { bits, w, h } = img;
+    const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
+    if (!len) return NaN;
+    const ux = dx / len, uy = dy / len;
+    let state = 0;
+    for (let t = 0; t <= maxLen; t += 0.5) {
+      const x = Math.round(from.x + ux * t), y = Math.round(from.y + uy * t);
+      if (x < 0 || y < 0 || x >= w || y >= h) return state === 2 ? t : NaN;
+      const darkPx = bits[y * w + x] === 1;
+      if (state === 0 && !darkPx) state = 1;
+      else if (state === 1 && darkPx) state = 2;
+      else if (state === 2 && !darkPx) return t;
+    }
+    return NaN;
+  }
+  function moduleAlong(img, a, b) {
+    const lim = Math.min(dist(a, b), 12 * Math.max(a.ms, b.ms));
+    const opp = p => ({ x: 2 * p.x - (p === a ? b : a).x, y: 2 * p.y - (p === a ? b : a).y });
+    const vals = [
+      runLength(img, a, b, lim) + runLength(img, a, opp(a), lim),
+      runLength(img, b, a, lim) + runLength(img, b, opp(b), lim),
+    ].filter(v => !isNaN(v));
+    if (!vals.length) return NaN;
+    return vals.reduce((s, v) => s + v, 0) / vals.length / 7;
+  }
+
+  function tryTriplet(img, o) {
+    const { tl, tr, bl } = o;
+    const ms = (tl.ms + tr.ms + bl.ms) / 3;
+    let m1 = moduleAlong(img, tl, tr), m2 = moduleAlong(img, tl, bl);
+    if (isNaN(m1) || m1 < ms * 0.5 || m1 > ms * 1.5) m1 = ms;
+    if (isNaN(m2) || m2 < ms * 0.5 || m2 > ms * 1.5) m2 = ms;
+    const raw = (dist(tl, tr) / m1 + dist(tl, bl) / m2) / 2 + 7;
+    const rawOld = (dist(tl, tr) / ms + dist(tl, bl) / ms) / 2 + 7;
+    const dims = [];
+    for (let v = 1; v <= 40; v++) dims.push(v * 4 + 17);
+    const near = r => dims.slice().sort((a, b) => Math.abs(a - r) - Math.abs(b - r))
+      .filter(d => Math.abs(d - r) < Math.max(5, r * 0.15)).slice(0, 2);
+    const tried = new Set();
+    const queue = [];
+    for (const d of near(raw).concat(near(rawOld))) if (!queue.includes(d)) queue.push(d);
+    while (queue.length) {
+      const dim = queue.shift();
+      if (tried.has(dim)) continue;
+      tried.add(dim);
+      const r = tryDim(img, o, dim, ms);
+      if (r && r.retryDim) { if (!tried.has(r.retryDim)) queue.unshift(r.retryDim); continue; }
+      if (r) return r;
+    }
+    return null;
+  }
+
+  function tryDim(img, o, dim, ms) {
+    const { tl, tr, bl } = o;
+    const span = dim - 7;
+    const ux = { x: (tr.x - tl.x) / span, y: (tr.y - tl.y) / span };
+    const uy = { x: (bl.x - tl.x) / span, y: (bl.y - tl.y) / span };
+    const brGuess = { x: tr.x - tl.x + bl.x, y: tr.y - tl.y + bl.y };
+    const src = [[3.5, 3.5], [dim - 3.5, 3.5], [3.5, dim - 3.5]];
+    const dst = [[tl.x, tl.y], [tr.x, tr.y], [bl.x, bl.y]];
+    // Filtro rápido: si la información de formato (junto a las esquinas) no cuadra, no es un QR.
+    {
+      const quick = homography(src.concat([[dim - 3.5, dim - 3.5]]), dst.concat([[brGuess.x, brGuess.y]]));
+      if (!quick) return null;
+      const getPx = (x, y) => {
+        const [px, py] = quick(x + 0.5, y + 0.5);
+        const ix = Math.floor(px), iy = Math.floor(py);
+        return (ix < 0 || iy < 0 || ix >= img.w || iy >= img.h) ? 0 : img.bits[iy * img.w + ix];
+      };
+      if (!readFormat(getPx, dim, 5)) return null;
+    }
+    const attempts = [];
+    if (dim >= 25) {
+      const k = 1 - 3 / span;
+      const est = { x: tl.x + k * (brGuess.x - tl.x), y: tl.y + k * (brGuess.y - tl.y) };
+      const al = findAlignment(img, est, ux, uy, ms);
+      if (al) attempts.push([[dim - 6.5, dim - 6.5], [al.x, al.y]]);
+      attempts.push([[dim - 6.5, dim - 6.5], [est.x, est.y]]);
+    } else {
+      attempts.push([[dim - 3.5, dim - 3.5], [brGuess.x, brGuess.y]]);
+    }
+    for (const [s4, d4] of attempts) {
+      const map = homography(src.concat([s4]), dst.concat([d4]));
+      if (!map) continue;
+      const m = sampleGrid(img, map, dim);
+      if (!m) continue;
+      let r = decodeMatrix(m, dim);
+      if (r && r.retryDim) return r;
+      if (r) return r;
+      // Código en espejo (p. ej. visto a través de un cristal): se prueba traspuesto.
+      const t = new Uint8Array(dim * dim);
+      for (let y = 0; y < dim; y++) for (let x = 0; x < dim; x++) t[x * dim + y] = m[y * dim + x];
+      r = decodeMatrix(t, dim);
+      if (r && !r.retryDim) return r;
+    }
+    return null;
+  }
+
+  function tryBits(bits, w, h) {
+    const img = { bits, w, h };
+    const found = findFinders(img);
+    if (found.length < 3) return null;
+    for (const o of candidateTriplets(found)) {
+      const r = tryTriplet(img, o);
+      if (r) { r.corners = { tl: o.tl, tr: o.tr, bl: o.bl }; return r; }
+    }
+    return null;
+  }
+
+  /* opts.methods: lista de pasadas a probar, en orden, entre
+     'block', 'mean' (umbral) e 'block-inv', 'mean-inv' (QR claro sobre fondo oscuro).
+     Por defecto se prueban todas. */
+  const ALL_METHODS = ['block', 'mean', 'block-inv', 'mean-inv'];
+  function decode(image, opts) {
+    const w = image.width, h = image.height;
+    const gray = toGray(image.data, w, h);
+    const methods = (opts && opts.methods) || ALL_METHODS;
+    const cache = {};
+    for (const m of methods) {
+      const base = m.startsWith('mean') ? 'mean' : 'block';
+      if (!cache[base]) cache[base] = base === 'mean' ? binarizeMean(gray, w, h) : binarize(gray, w, h);
+      let b = cache[base];
+      if (m.endsWith('-inv')) { const t = new Uint8Array(b.length); for (let i = 0; i < t.length; i++) t[i] = b[i] ^ 1; b = t; }
+      const r = tryBits(b, w, h);
+      if (r) { r.method = m; return r; }
+    }
+    return null;
+  }
+
+  return { decode, _rsCorrect: rsCorrect, _alignmentCenters: alignmentCenters };
+})();
+if (typeof module !== 'undefined') module.exports = QR;
+/* QR-FIN */
+</script>
 
 <script>
 (() => {
@@ -765,25 +1574,34 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       if (isRecording()) stopRecording();
+      stopScan();
       return;
     }
     if (!track || track.readyState === 'ended') startCamera();
+    if (settings.mode === 'qr') startScan();
   });
   window.addEventListener('pageshow', e => {
     if (e.persisted && (!track || track.readyState === 'ended')) startCamera();
   });
 
-  /* ---------- Modo foto / vídeo ---------- */
+  /* ---------- Modo foto / vídeo / QR ---------- */
   function applyModeUI() {
     Array.from(modes.children).forEach(b => b.classList.toggle('active', b.dataset.mode === settings.mode));
     shutter.classList.toggle('video', settings.mode === 'video');
     shutter.setAttribute('aria-label', settings.mode === 'video' ? 'Grabar vídeo' : 'Hacer foto');
+    const qr = settings.mode === 'qr';
+    $('app').classList.toggle('qr', qr);
+    $('qrGuide').hidden = !qr;
+    if (qr) startScan();
+    else { stopScan(); if (qrSource === 'camera') hideQrPanel(); }
   }
   function setMode(m) {
     if (m === settings.mode || isRecording()) return;
+    // Solo el vídeo usa micrófono: la cámara se reinicia al entrar o salir de vídeo.
+    const restart = (m === 'video') !== (settings.mode === 'video');
     settings.mode = m;
     applyModeUI();
-    startCamera(); // en vídeo se pide también el micrófono
+    if (restart) startCamera();
   }
   modes.addEventListener('click', e => {
     const b = e.target.closest('button[data-mode]');
@@ -931,9 +1749,218 @@
   }
 
   shutter.addEventListener('click', () => {
-    if (!track) return;
+    if (!track || settings.mode === 'qr') return;
     if (settings.mode === 'video') { isRecording() ? stopRecording() : startRecording(); return; }
     takePhoto();
+  });
+
+  /* ---------- Lector de QR ---------- */
+  // Se analiza el centro de la imagen unas 6 veces por segundo, alternando un encuadre amplio
+  // y otro más cerrado (para códigos pequeños) y varios métodos de lectura.
+  const scanCanvas = document.createElement('canvas');
+  const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+  const SCAN_METHODS = [['block'], ['block'], ['mean'], ['mean'], ['block'], ['block'], ['block-inv'], ['mean-inv']];
+  let scanTimer = null, scanTick = 0, qrPaused = false, qrSource = null;
+  let lastDismissed = { text: null, t: 0 };
+
+  function startScan() {
+    if (scanTimer || settings.mode !== 'qr' || document.hidden) return;
+    scanTimer = setTimeout(scanOnce, 120);
+  }
+  function stopScan() {
+    clearTimeout(scanTimer);
+    scanTimer = null;
+  }
+  function scanOnce() {
+    scanTimer = null;
+    if (settings.mode !== 'qr' || document.hidden) return;
+    const w = video.videoWidth, h = video.videoHeight;
+    if (!qrPaused && track && w && h && viewer.hidden && sheet.hidden) {
+      const side = Math.min(w, h);
+      const region = scanTick % 2 ? side * 0.5 : side;
+      const out = Math.min(720, Math.round(region));
+      if (scanCanvas.width !== out) { scanCanvas.width = out; scanCanvas.height = out; }
+      let result = null;
+      try {
+        scanCtx.drawImage(video, (w - region) / 2, (h - region) / 2, region, region, 0, 0, out, out);
+        const img = scanCtx.getImageData(0, 0, out, out);
+        result = QR.decode(img, { methods: SCAN_METHODS[scanTick % SCAN_METHODS.length] });
+      } catch (e) { console.warn('QR', e); }
+      scanTick++;
+      if (result && result.text) {
+        const recent = result.text === lastDismissed.text && Date.now() - lastDismissed.t < 2500;
+        if (!recent) {
+          $('qrGuide').classList.add('hit');
+          showQrPanel(result.text, 'camera');
+        }
+      }
+    }
+    scanTimer = setTimeout(scanOnce, 150);
+  }
+
+  // Qué es lo que contiene el código y qué se puede hacer con ello.
+  function describeQr(raw) {
+    const text = raw.trim();
+    let url = null;
+    try { url = new URL(text); } catch (e) {}
+    if (!url && /^www\.[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(text)) { try { url = new URL('https://' + text); } catch (e) {} }
+    if (url && (url.protocol === 'http:' || url.protocol === 'https:') && !/\s/.test(text)) {
+      const notes = [];
+      if (url.protocol === 'http:') notes.push(['warn', 'Conexión sin cifrar (http). No metas contraseñas ni datos de pago en esa web.']);
+      if (/(^|\.)xn--/i.test(url.hostname)) notes.push(['warn', 'La dirección usa caracteres especiales que pueden imitar a otra web. Comprueba que es la que esperas.']);
+      if (url.username || url.password) notes.push(['warn', 'La dirección lleva un usuario incrustado, un truco habitual para disfrazar webs falsas.']);
+      notes.push(['', 'Comprueba que el dominio es el que esperas antes de abrirlo.']);
+      return { kind: 'Enlace', link: url.href, host: url.host, notes, copy: url.href, label: 'Abrir' };
+    }
+    if (url && url.protocol === 'mailto:') return { kind: 'Correo', link: url.href, plain: decodeURIComponent(url.pathname), copy: decodeURIComponent(url.pathname), label: 'Escribir' };
+    if (url && url.protocol === 'tel:') return { kind: 'Teléfono', link: url.href, plain: url.pathname, copy: url.pathname, label: 'Llamar' };
+    if (/^(sms|smsto):/i.test(text)) {
+      const num = text.replace(/^(sms|smsto):/i, '').split(/[:?]/)[0];
+      return { kind: 'SMS', link: 'sms:' + num, plain: text, copy: num, label: 'Abrir' };
+    }
+    const geo = text.match(/^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i);
+    if (geo) return { kind: 'Ubicación', link: `https://maps.apple.com/?ll=${geo[1]},${geo[2]}`, plain: `${geo[1]}, ${geo[2]}`, copy: `${geo[1]},${geo[2]}`, label: 'Ver en Mapas' };
+    if (/^WIFI:/i.test(text)) {
+      const fields = {};
+      const re = /([STPH]):((?:\\.|[^;])*);/gi;
+      let m;
+      while ((m = re.exec(text.slice(5)))) fields[m[1].toUpperCase()] = m[2].replace(/\\(.)/g, '$1');
+      return {
+        kind: 'Red Wi-Fi', wifi: fields, copy: fields.P || '', copyLabel: 'Copiar contraseña',
+        notes: [['', 'Para conectarte: copia la contraseña y elige la red en Ajustes → Wi-Fi.']],
+      };
+    }
+    if (/^BEGIN:VCARD/i.test(text)) {
+      const name = (text.match(/^FN[^:]*:(.*)$/mi) || [])[1] || 'Contacto';
+      return { kind: 'Contacto', plain: name.trim(), file: { data: text, type: 'text/vcard', name: 'contacto.vcf' }, label: 'Añadir', copy: text };
+    }
+    if (/^BEGIN:(VCALENDAR|VEVENT)/i.test(text)) {
+      const sum = (text.match(/^SUMMARY[^:]*:(.*)$/mi) || [])[1] || 'Evento';
+      const ics = /^BEGIN:VCALENDAR/i.test(text) ? text : `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${text}\r\nEND:VCALENDAR`;
+      return { kind: 'Evento', plain: sum.trim(), file: { data: ics, type: 'text/calendar', name: 'evento.ics' }, label: 'Añadir', copy: text };
+    }
+    if (url && /^[a-z][a-z0-9+.-]*:$/i.test(url.protocol) && !/\s/.test(text)) {
+      return { kind: 'Texto', plain: text, copy: text,
+        notes: [['warn', 'Este código intenta abrir otra app o algo poco habitual. Por seguridad aquí solo se puede copiar.']] };
+    }
+    return { kind: 'Texto', plain: text, copy: text };
+  }
+
+  let qrCurrent = null;
+  function showQrPanel(text, source) {
+    clearTimeout(toastTimer);
+    $('toast').classList.remove('show');
+    qrPaused = true;
+    qrSource = source;
+    const d = describeQr(text);
+    qrCurrent = { text, d };
+    $('qrKind').textContent = d.kind;
+    const box = $('qrText');
+    box.textContent = '';
+    if (d.link && d.host) {
+      // El dominio en negrita, el resto atenuado: es lo que hay que mirar.
+      const i = d.link.indexOf(d.host);
+      const pre = document.createElement('span'); pre.className = 'dim'; pre.textContent = d.link.slice(0, i);
+      const host = document.createElement('b'); host.textContent = d.host;
+      const post = document.createElement('span'); post.className = 'dim'; post.textContent = d.link.slice(i + d.host.length);
+      box.append(pre, host, post);
+    } else if (d.wifi) {
+      const line = (k, v) => { const div = document.createElement('div'); const b = document.createElement('b'); b.textContent = k + ': '; div.append(b, document.createTextNode(v)); box.appendChild(div); };
+      line('Red', d.wifi.S || '(sin nombre)');
+      line('Contraseña', d.wifi.P || '(ninguna)');
+      if (d.wifi.T) line('Seguridad', d.wifi.T);
+    } else {
+      box.textContent = d.plain;
+    }
+    const note = $('qrNote');
+    const notes = d.notes || [];
+    note.hidden = !notes.length;
+    note.textContent = notes.map(n => n[1]).join(' ');
+    note.classList.toggle('warn', notes.some(n => n[0] === 'warn'));
+    const openBtn = $('qrOpen');
+    openBtn.hidden = !(d.link || d.file);
+    openBtn.textContent = d.label || 'Abrir';
+    $('qrCopy').textContent = d.copyLabel || 'Copiar';
+    $('qrCopy').hidden = !d.copy;
+    $('qrClose').textContent = source === 'camera' ? 'Seguir' : 'Cerrar';
+    $('qrPanel').hidden = false;
+  }
+  function hideQrPanel() {
+    if (qrCurrent && qrSource === 'camera') lastDismissed = { text: qrCurrent.text, t: Date.now() };
+    $('qrPanel').hidden = true;
+    $('qrGuide').classList.remove('hit');
+    qrCurrent = null;
+    qrSource = null;
+    qrPaused = false;
+  }
+  $('qrClose').addEventListener('click', hideQrPanel);
+  $('qrOpen').addEventListener('click', () => {
+    if (!qrCurrent) return;
+    const d = qrCurrent.d;
+    const a = document.createElement('a');
+    if (d.file) {
+      a.href = URL.createObjectURL(new Blob([d.file.data], { type: d.file.type }));
+      a.download = d.file.name;
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } else {
+      a.href = d.link;
+      if (/^https?:/.test(d.link)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    }
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+  $('qrCopy').addEventListener('click', async () => {
+    if (!qrCurrent) return;
+    const t = qrCurrent.d.copy;
+    let ok = false;
+    try { await navigator.clipboard.writeText(t); ok = true; } catch (e) {}
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length);
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+    }
+    toast(ok ? 'Copiado' : 'No se pudo copiar: mantén pulsado el texto para copiarlo', 1600);
+  });
+
+  // Leer un QR de una foto ya hecha: se prueba a varios tamaños y en el centro.
+  async function decodeBlobQr(blob) {
+    let src;
+    try { src = await createImageBitmap(blob); }
+    catch (e) {
+      src = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im); im.onerror = rej;
+        im.src = URL.createObjectURL(blob);
+      });
+    }
+    const W = src.width || src.naturalWidth, H = src.height || src.naturalHeight;
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    const tries = [
+      [0, 0, W, H, 1000], [0, 0, W, H, 1600],
+      [W * 0.2, H * 0.2, W * 0.6, H * 0.6, 1200],
+    ];
+    for (const [sx, sy, sw, sh, max] of tries) {
+      const k = Math.min(1, max / Math.max(sw, sh));
+      c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+      ctx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      const r = QR.decode(ctx.getImageData(0, 0, c.width, c.height));
+      if (r) return r;
+      await new Promise(r => setTimeout(r, 0)); // deja respirar a la página entre intentos
+    }
+    return null;
+  }
+  $('qrPhotoBtn').addEventListener('click', async () => {
+    const p = items[vi];
+    if (!p || p.kind !== 'photo') return;
+    toast('Buscando un código QR…', 1500);
+    let r = null;
+    try { r = await decodeBlobQr(p.blob); } catch (e) { console.warn(e); }
+    if (r) showQrPanel(r.text, 'photo');
+    else toast('No he encontrado ningún código QR en esta foto', 2600);
   });
 
   /* ---------- Grabar vídeo ---------- */
@@ -1119,6 +2146,7 @@
     vVid.hidden = true;
   }
   function closeViewer() {
+    if (qrSource === 'photo') hideQrPanel();
     viewer.hidden = true;
     vImg.removeAttribute('src');
     clearViewerVideo();
@@ -1148,6 +2176,8 @@
     }
     vCount.textContent = `${vi + 1} / ${items.length}`;
     vStatus.classList.toggle('saved', p.saved);
+    $('qrPhotoBtn').hidden = p.kind !== 'photo';
+    if (qrSource === 'photo') hideQrPanel();
     prevBtn.hidden = vi === 0;
     nextBtn.hidden = vi === items.length - 1;
     const unsaved = items.filter(x => !x.saved).length;
